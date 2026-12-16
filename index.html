@@ -1240,16 +1240,21 @@ const terminals=[]
 function station(p,angle,paint,name){
  let q=group(S);q.position.copy(p);q.rotation.y=angle
  terminals.push(p)
- soft(q,paint,0,3,0,62,13,76);soft(q,white,0,10,0,65,6,78)
- box(q,iron,0,-46,0,64,7,80)
- for(let x of [-25,25])for(let z of [-29,29])box(q,iron,x,-23,z,5,46,6)
+ soft(q,paint,0,3,0,76,13,76);soft(q,white,0,10,0,79,6,78)
+ box(q,iron,0,-46,0,76,7,80)
+ for(let x of [-34,34])for(let z of [-29,29])box(q,iron,x,-23,z,5,46,6)
  const detail=closePart(q,1650)
- for(let x of [-28,28]){
-  box(detail,wood,x,-29,0,6,30,44);box(detail,glow,x*1.12,-24,0,1,9,34)
-  for(let z of [-14,-5,5,14])box(detail,iron,x*1.15,-24,z,1,11,1)
+ for(let x of [-34,34]){
+  box(detail,wood,x,-29,0,6,30,44);box(detail,glow,x*1.10,-24,0,1,9,34)
+  for(let z of [-14,-5,5,14])box(detail,iron,x*1.13,-24,z,1,11,1)
  }
  for(let z of [-38,38])box(detail,glow,0,-3,z,48,1,1)
- batch(detail)
+ for(let sign of [-1,1]){
+ box(detail,trim,sign*15,-41,0,19,3,70)
+ for(let x of [-4,4])box(detail,gold,x,-39,sign*24,1,1,22)
+ box(detail,iron,sign*15,-2,0,2,2,68)
+}
+batch(detail)
 }
 function rider(q,color,board){
  const jacket=mat(color)
@@ -1285,21 +1290,28 @@ if(kind==='magic_carpet'){
  continue
 }
 let start=points[0],end=points.at(-1),angle=Math.atan2(end.x-start.x,end.z-start.z)
-const rail=new T.LineBasicMaterial({color:0x45394a})
+const loop=[];const rail=new T.LineBasicMaterial({color:0x45394a})
 for(const sign of [-1,1]){
  const lane=points.map(p=>p.clone().add(new V(Math.cos(angle)*15*sign,0,-Math.sin(angle)*15*sign)))
  if(sign===-1)lane.reverse()
- S.add(new T.Line(new T.BufferGeometry().setFromPoints(lane),rail))
+
+ loop.push(...lane)
+ const center=sign===1?end:start
+ for(let j=1;j<=6;j++){
+ const turn=angle-j*Math.PI/7
+ loop.push(center.clone().add(new V(Math.cos(turn)*15*sign,0,-Math.sin(turn)*15*sign)))
+ }
  for(let j=0,n=Math.ceil(len/345);j<n;j++){
   const type=kind==='mixed_lift'?(j%2?'gondola':'chair_lift'):kind
   const q=group(S),model=vehicle(type,paint);q.add(model)
   const icon=box(q,paint,0,tow?-35:-18,0,tow?12:23,tow?3:14,tow?4:18)
   q.rotation.y=angle+(sign===1?0:Math.PI)
-  cars.push({q,model,icon,points:lane,t:(j+.26)/n,len,name})
+  cars.push({q,model,icon,points:loop,t:((j+.26)/n+(sign<0?1:0))/2,len:len*2+94,name})
  }
 }
-for(let j=0;j<points.length;j+=8){
- const p=points[j];if(j%16===0)lamps.push(p.x,p.y+5,p.z)
+loop.push(loop[0]);S.add(new T.Line(new T.BufferGeometry().setFromPoints(loop),rail))
+for(let j=2;j<points.length-2;j+=8){
+ const p=points[j];if(j%16===2)lamps.push(p.x,p.y+5,p.z)
  box(S,iron,p.x,p.y-27,p.z,4,58,4);box(S,iron,p.x,p.y,p.z,37,4,4).rotation.y=angle
 }
 if(!tow&&name){station(start,angle,paint,name);station(end,angle,paint,name)}
@@ -1320,21 +1332,35 @@ const woods=[]
 const distantCrown=new T.LatheGeometry([[.001,-.48],[1,-.28],[.69,.2],[.001,.5]].map(v=>new T.Vector2(...v)),5)
 const crown=new T.LatheGeometry([[.001,-.48],[.89,-.42],[1,-.28],[.95,-.14],[.52,.32],[.27,.46],[.001,.5]].map(v=>new T.Vector2(...v)),7)
 function forest(y,r,m,height){let a=new T.InstancedMesh(distantCrown,m,trees.length);woods.push(a);let o=new T.Object3D();trees.forEach(([p,s],i)=>{o.position.copy(p);o.position.y+=s*y;o.scale.set(s*r,s*height,s*r);o.updateMatrix();a.setMatrixAt(i,o.matrix)});S.add(a)}
-forest(.22,.37,pine,.46);forest(.34,.365,white,.57);forest(.53,.282,pine,.43);forest(.66,.282,white,.59);forest(.87,.175,white,.51)
-const branches=[]
-for(const [p,size] of trees){
- if(Math.hypot(p.x-village.x,p.z-village.z)>680)continue
- for(let k=0;k<10;k++){
-  let a=k*2.4,r=size*(.26-.014*k)
-  branches.push([p.x+r*Math.cos(a),p.y+size*(.25+k*.063),p.z+r*Math.sin(a),size,a])
+forest(.22,.37,pine,.46);forest(.34,.365,white,.57);forest(.53,.282,pine,.43);forest(.66,.282,white,.59);forest(.87,.155,white,.48)
+// Fir branches are pooled around the camera, including outside the village.
+const needles=new T.InstancedMesh(new T.SphereGeometry(1,6,4),pine,3200)
+const drifts=new T.InstancedMesh(needles.geometry,white,3200)
+const lastForest=new V(1e6,0,0),twig=new T.Object3D()
+for(const m of [needles,drifts]){m.frustumCulled=false;S.add(m)}
+function nearForest(){
+ if(lastForest.distanceToSquared(C.position)<6400)return
+ lastForest.copy(C.position)
+ let count=0
+ const nearby=trees.filter(([p])=>p.distanceToSquared(C.position)<760*760).sort(([a],[b])=>a.distanceToSquared(C.position)-b.distanceToSquared(C.position)).slice(0,100)
+ for(const [p,size] of nearby){
+  for(let tier=0;tier<4;tier++)for(let k=0;k<8;k++){
+   let a=k*.7854+tier*1.8+p.x,d=size*(.28-.047*tier),y=p.y+size*(.15+.207*tier+.022*Math.sin(a*5))
+   twig.position.set(p.x+d*Math.cos(a),y,p.z+d*Math.sin(a))
+   twig.rotation.set(0,-a,-.32,'YXZ')
+   twig.scale.set(d*.78,d*.22,d*.43)
+   twig.updateMatrix();needles.setMatrixAt(count,twig.matrix)
+   twig.position.y+=d*.18;twig.scale.set(d*.76,d*.29,d*.46)
+   twig.updateMatrix();drifts.setMatrixAt(count++,twig.matrix)
+  }
  }
+ for(const m of [needles,drifts]){m.count=count;m.instanceMatrix.needsUpdate=true}
 }
-if(branches.length){
-const limbs=new T.InstancedMesh(new T.SphereGeometry(1,7,5),white,branches.length),dummy=new T.Object3D()
-branches.forEach(([x,y,z,s,a],i)=>{dummy.position.set(x,y,z);dummy.scale.set(.18*s,.105*s,.13*s);dummy.rotation.set(0,-a,-.25);dummy.updateMatrix();limbs.setMatrixAt(i,dummy.matrix)})
-const local=closePart(S,1450);local.position.copy(village);limbs.position.copy(village).negate();local.add(limbs)
-}
-for(let i=-1;i<=1;i++){let q=new T.Group();S.add(q);q.position.copy(pos(village.x+Math.abs(i)*53,village.z+i*119));box(q,wood,0,12,0,74,55,80);box(q,wood,0,44,0,74,19,53)
+
+for(let i=-1;i<=1;i++){let q=new T.Group();S.add(q);q.position.copy(pos(village.x+Math.abs(i)*53,village.z+i*119));box(q,wood,0,12,0,74,55,80);const gable=new T.Shape()
+gable.moveTo(-40,38);gable.lineTo(0,59);gable.lineTo(40,38);gable.closePath()
+const roof=mesh(new T.ExtrudeGeometry(gable,{depth:74,bevelEnabled:false}),wood,q)
+roof.rotation.y=Math.PI/2;roof.position.x=-37
 for(let k of [-1,1]){box(q,white,0,49,k*24,90,9,59).rotation.x=.48*k;for(let j of [-1,0,1])box(q,glow,37,22,j*25,2,17,14)}
 
 const facade=closePart(q,1100)
@@ -1350,6 +1376,18 @@ for(let side of [-1,1]){
 }
 for(let k=0;k<3;k++)box(facade,trim,67+k*4,5-k*2,0,6,2,18)
 for(let k of [-1,1])box(facade,wood,62,14,k*25,2,2,32)
+
+for(let z of [-22,22]){
+ box(facade,trim,-38,22,z,3,20,20);box(facade,glow,-40,22,z,1,16,16)
+ box(facade,wood,-41,22,z,1,17,1);box(facade,wood,-41,22,z,1,1,17)
+ box(facade,white,-41,33,z,6,2,23)
+ for(let sign of [-1,1]){
+  box(facade,trim,z,22,sign*41,19,18,3);box(facade,glow,z,22,sign*43,15,14,1)
+  box(facade,wood,z,22,sign*44,1,15,1);box(facade,white,z,32,sign*43,22,2,6)
+ }
+}
+box(facade,glow,-38,44,0,2,9,10)
+for(let y=5;y<39;y+=5)box(facade,trim,-37.4,y,0,1,1,80)
 batch(facade)
 chimneys.push(q.position.clone().add(new V(0,71,22)))
 for(let z=-44;z<=44;z+=5){let y=61-Math.abs(z)*.51
@@ -1359,6 +1397,78 @@ for(let z of [-54,54]){
 box(q,iron,65,16,z,1.8,37,1.8);box(q,glow,65,36,z,5,7,5);box(q,iron,65,40,z,7,2,7)
 lamps.push(q.position.x+65,q.position.y+36,q.position.z+z)}
 box(q,wood,0,53,22,11,30,11);box(q,white,0,68,22,13,3,13);for(let z of [-25,0,25]){box(q,wood,38,22,z,2,18,1);box(q,wood,38,22,z,2,1,16);box(q,glow,37,44,z*.6,2,8,9)}for(let z of [-38,-13,13,38])box(q,iron,38,16,z,4,50,3);box(q,wood,49,7,0,26,3,85);for(let z=-40;z<=40;z+=8)box(q,wood,61,10,z,1,9,1)}
+// Village figures in local coordinates; distant objects are hidden together.
+const plaza=closePart(S,1120),walkers=[]
+plaza.position.copy(village)
+function street(x,z){return H(village.x+x,village.z+z)-village.y}
+function visitor(parent,x,y,z,heading,coat,seated=false,skis=false){
+ const q=group(parent);q.position.set(x,y,z);q.rotation.y=heading
+ const legs=[]
+ for(let side of [-1,1]){
+  const leg=group(q);legs.push(leg);leg.position.set(side*1.45,7,0)
+  box(leg,iron,0,-3,seated?2:0,2.1,6,2.5).rotation.x=seated?-.75:0
+  box(leg,iron,0,-6,seated?4:1,2.4,2,4)
+  soft(q,coat,side*3.6,10,1,2,6,2).rotation.x=-.35
+  if(skis)box(q,red,side*.8-5,11,0,1.1,23,1).rotation.x=-.34
+ }
+ soft(q,coat,0,10,0,6.1,8,5.3);soft(q,trim,0,15,0,5,5,5)
+ soft(q,iron,0,15,2.2,5,2,1.6);soft(q,coat,0,17,0,6,3,6)
+ soft(q,white,0,19,0,2,2,2)
+ return {q,legs}
+}
+for(let i=0;i<5;i++){
+ const x=86+i*10,z=i*49-98
+ walkers.push({...visitor(plaza,x,street(x,z),z,0,[mint,gold,red,iron,trim][i],false,i%2===0),x,i})
+}
+for(let side of [-1,1]){
+ const z=side*33,x=48
+ box(plaza,trim,x,14,z,12,1.4,9);box(plaza,iron,x,10,z,2,8,2)
+ for(let k of [-1,1]){
+  box(plaza,wood,x,9,z+8*k,8,5,6)
+  visitor(plaza,x,10,z+8*k,k>0?Math.PI:0,k>0?red:mint,true)
+  box(plaza,white,x,16,z+2*k,2,3,2)
+ }
+}
+for(let i=0;i<3;i++){
+ const car=group(plaza),x=181,z=-56+i*48
+ car.position.set(x,street(x,z),z)
+ soft(car,[mint,red,iron][i],0,7,0,43,9,22)
+ soft(car,glass,-2,14,0,26,10,20);soft(car,white,-2,19,0,26,3,21)
+ for(let side of [-1,1]){
+  for(let k of [-1,1])soft(car,iron,13*k,5,side*10,9,10,5)
+  box(car,glow,21,8,side*7,2,3,5)
+ }
+}
+const queue=closePart(S,940);queue.position.copy(base)
+for(let i=0;i<8;i++){
+ const x=52+(i%2)*10+Math.floor(i/2)*14,z=-8+16*(i%2)
+ visitor(queue,x,H(base.x+x,base.z+z)-base.y,z,-1.55,[mint,red,gold,iron][i%4],false,i%3===0)
+}
+function mergeStatic(root){
+ const objects=[]
+ root.traverse(o=>{if(o.isMesh)objects.push(o)})
+ root.updateWorldMatrix(true,true)
+ const inverse=root.matrixWorld.clone().invert()
+ for(const o of objects){
+  const matrix=new T.Matrix4().multiplyMatrices(inverse,o.matrixWorld)
+  root.add(o);matrix.decompose(o.position,o.quaternion,o.scale)
+ }
+ batch(root)
+}
+mergeStatic(queue)
+for(const person of walkers)plaza.remove(person.q)
+mergeStatic(plaza)
+for(const person of walkers)plaza.add(person.q)
+function walk(){
+ if(!plaza.visible)return
+ for(const {q,legs,x,i} of walkers){
+  const phase=t*.115+i*1.23,z=112*Math.sin(phase),stride=Math.sin(t*5.2+i)*Math.cos(phase)
+  q.position.set(x,street(x,z)+Math.abs(stride)*.6,z)
+  q.rotation.y=Math.atan2(.12,Math.cos(phase))
+  legs[0].rotation.x=stride*.6;legs[1].rotation.x=-stride*.6
+ }
+}
+
 let riders=[],shown=true
 paths.sort((a,b)=>b.len-a.len)
 ;['Маша','Макс','Лёша'].forEach((name,i)=>{let {points}=paths[i];if(points[0].y<points.at(-1).y)points.reverse()
@@ -1368,13 +1478,16 @@ let trail=new T.Line(new T.BufferGeometry().setFromPoints(points),new T.LineBasi
 let follow=null
 function place(i){
  follow=i===5?cars.find(a=>a.name.includes('Рыжая')):i===7?riders[0]:null
- if(i>=5){
+ if(i===7&&!shown)$('friends').click();if(i>=5){
  const focus=follow?follow.q.position:base
  O.target.copy(focus);O.target.y+=i===6?26:i===5?-14:12
  C.position.copy(O.target).add(i===6?new V(190,72,112):new V(74,38,107));O.update();return
  }
- let p=i===0?pos(800,-280):i===1?base:i===4?village:lifts.find(a=>a.name===(i===2?'Сектор Е':'Мустаг')).line[0],d=[Math.max(6100,3950/C.aspect),1250,2200,2100,360][i];O.target.copy(p);C.position.copy(p).add(new V(i===2?-d:d,d*.64,d*.14));O.update()}
-O.addEventListener('start',()=>{follow=null})
+ let p=i===0?pos(800,-280):i===1?base:i===4?village:lifts.find(a=>a.name===(i===2?'Сектор Е':'Мустаг')).line[0],d=[Math.max(6100,3950/C.aspect),1250,2200,2100,310][i];O.target.copy(p);C.position.copy(p).add(new V(i===2?-d:d,d*.64,d*.14));O.update()}
+let touching=false
+O.addEventListener('start',()=>{touching=true})
+O.addEventListener('end',()=>{touching=false})
+R.domElement.addEventListener('touchcancel',()=>{touching=false})
 $('places').onchange=e=>place(e.target.selectedIndex);$('home').onclick=()=>{place(0);$('places').selectedIndex=0};place(0)
 for(let id of ['plus','minus'])$(id).onclick=()=>C.position.lerp(O.target,id==='plus'?.3:-.42)
 
@@ -1410,9 +1523,25 @@ for(const p of chimneys){
 const q=new T.Sprite(new T.SpriteMaterial({map:lampField.material.map,transparent:true,opacity:.38,blending:T.AdditiveBlending,depthWrite:false}))
 q.position.copy(p).add(new V(55,-50,-22));q.scale.set(150,90,1);pools.push(q);S.add(q)
 }
-const smoke=[]
-for(const p of chimneys)for(let i=0;i<6;i++){let q=mesh(new T.SphereGeometry(1,7,5),new T.MeshBasicMaterial({transparent:true,opacity:.2,depthWrite:false}));smoke.push({q,p,i})}
-function mode(i){let [sky,light,power,tint]=[[0x94c9ef,.83,.59,0xfff3dd],[0xffcebd,.66,.77,0xffc498],[0x243866,.41,.58,0x7197ff]][i];horizon(i);for(const q of pools)q.material.opacity=[.06,.32,.6][i];lampField.material.opacity=[.04,.58,1][i];S.fog=new T.FogExp2(sky,.000039);hemi.intensity=light;sun.intensity=power;sun.color.set(tint);document.querySelectorAll('nav button').forEach((b,j)=>{if(j<3){b.onclick=()=>mode(j);b.classList.toggle('on',i===j)}})}
+
+const mist=document.createElement('canvas');mist.width=mist.height=64
+const pen=mist.getContext('2d'),fade=pen.createRadialGradient(32,32,0,32,32,32)
+fade.addColorStop(0,'#ffffffea');fade.addColorStop(.52,'#ffffff62');fade.addColorStop(1,'#ffffff00')
+pen.fillStyle=fade;pen.fillRect(0,0,64,64)
+const puff=new T.CanvasTexture(mist),smoke=[]
+for(const p of chimneys)for(let i=0;i<14;i++){
+ const q=new T.Sprite(new T.SpriteMaterial({map:puff,depthWrite:false,transparent:true}))
+ S.add(q);smoke.push({q,p,i})
+}
+const groundLight=new T.MeshBasicMaterial({map:puff,color:0xffae51,transparent:true,depthWrite:false,blending:T.AdditiveBlending})
+for(const p of chimneys)for(let z of [-54,0,54]){
+ const x=p.x+67,b=p.z-22+z,g=new T.PlaneGeometry(74,70,10,10)
+ g.rotateX(-Math.PI/2);g.translate(x,0,b)
+ const v=g.attributes.position
+ for(let j=0;j<v.count;j++)v.setY(j,H(v.getX(j),v.getZ(j))+1.2)
+ mesh(g,groundLight)
+}
+function mode(i){let [sky,light,power,tint]=[[0x94c9ef,.83,.59,0xfff3dd],[0xffcebd,.66,.77,0xffc498],[0x243866,.41,.58,0x7197ff]][i];horizon(i);groundLight.opacity=[.04,.38,.77][i];for(const q of pools)q.material.opacity=[.06,.32,.6][i];lampField.material.opacity=[.04,.58,1][i];S.fog=new T.FogExp2(sky,.000039);hemi.intensity=light;sun.intensity=power;sun.color.set(tint);document.querySelectorAll('nav button').forEach((b,j)=>{if(j<3){b.onclick=()=>mode(j);b.classList.toggle('on',i===j)}})}
 mode(1)
 let flakes=new T.BufferGeometry(),f=new Float32Array(3600);for(let i=0;i<f.length;i++)f[i]=rand()*1800-900;flakes.setAttribute('position',new T.BufferAttribute(f,3));let snow=new T.Points(flakes,new T.PointsMaterial({size:2,sizeAttenuation:false}));S.add(snow);snow.visible=false
 $('snow').onclick=()=> $('snow').classList.toggle('on',snow.visible=!snow.visible)
@@ -1430,7 +1559,7 @@ pine.color.setHex(0x24605b).lerp(farPine,cl((distance-1900)/6800,0,1))
 
 
 for(const {q,points,t:u,len,model,icon} of cars){
- move(q,points,(u+t*22/len)%1)
+ const segment=move(q,points,(u+t*22/len)%1);const a=points[segment],b=points[segment+1];q.rotation.y=Math.atan2(b.x-a.x,b.z-a.z)
  model.visible=q.position.distanceToSquared(C.position)<1200*1200
  icon.visible=!model.visible
 }
@@ -1439,11 +1568,17 @@ for(const {q,range,at} of details)q.visible=q.getWorldPosition(at).distanceToSqu
 riders.forEach(({q,points,trail,tag},i)=>{q.visible=trail.visible=shown;let j=move(q,points,(t/75+.25+i*.21)%1);const next=points[j+1];q.rotation.y=Math.atan2(next.x-q.position.x,next.z-q.position.z);trail.geometry.setDrawRange(0,j+1);q.scale.setScalar(cl(C.position.distanceTo(q.position)/1600,.6,4));let a=q.position.clone();a.y+=35*q.scale.x;a.project(C);tag.style.display=shown&&Math.abs(a.x)<1&&Math.abs(a.z)<1&&Math.abs(a.y)<.74?'block':'none';tag.style.left=cl((a.x+1)*viewW/2,36,viewW-(a.y<.24&&a.y>-.36?94:36))+'px';tag.style.top=(1-a.y)*viewH/2+'px'})
 if(snow.visible){snow.position.copy(C.position);if(!paused){for(let i=1;i<f.length;i+=3)if((f[i]-=90*dt)<-900)f[i]+=1800;flakes.attributes.position.needsUpdate=true}}
 skyTex.repeat.x=Math.min(.99,.31*C.aspect);skyTex.offset.x=.5-skyTex.repeat.x/2+(O.getAzimuthalAngle()-Math.PI/2+.139)/6.283185
-for(let {q,p,i} of smoke){let f=(i/6+t*.15)%1;q.visible=distance<2200;q.position.copy(p).add(new V(-f*f*22,f*65,Math.sin(f*7)*4+f*10));q.scale.setScalar(3+f*11);q.material.opacity=(1-f)*.32}
-if(follow){
+nearForest();walk()
+for(let {q,p,i} of smoke){
+ let f=(i/14+t*.155)%1
+ q.visible=C.position.distanceToSquared(p)<1800*1800
+ q.position.copy(p).add(new V(-f*f*38,f*79,Math.sin(f*9+t*.72)*f*9+f*10))
+ q.scale.set(10+f*37,16+f*44,1);q.material.opacity=.29*Math.pow(1-f,1.35)
+}
+if(follow&&!touching){
  const offset=follow===riders[0]?12:-14
  const delta=follow.q.position.clone().sub(O.target);delta.y+=offset
- C.position.add(delta);O.target.add(delta)
+ if(delta.lengthSq()<2500000)delta.multiplyScalar(1-Math.exp(-dt*7));C.position.add(delta);O.target.add(delta)
 }
 R.render(S,C);if(!R.getContext().isContextLost()&&!document.body.classList.contains('live'))document.body.classList.add('live')}
 frame()
