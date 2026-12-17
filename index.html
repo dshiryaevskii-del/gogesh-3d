@@ -1257,18 +1257,25 @@ function station(p,angle,paint,name){
 batch(detail)
 }
 function rider(q,color,board){
- const jacket=mat(color)
- soft(q,jacket,0,16,0,12,16,10).rotation.x=.24
- soft(q,iron,0,27,3,12,12,12);soft(q,gold,0,27,8,11,5,4)
- soft(q,jacket,0,31,3,11,5,11)
+ const jacket=mat(color),body=group(q)
+ q.body=body;q.board=board;body.position.y=10
+ soft(body,jacket,0,6,0,12,15,10).rotation.x=.22
+ const head=group(body);head.position.set(0,17,3);head.rotation.y=board?-.96:0
+ soft(head,iron,0,0,0,12,12,12);soft(head,gold,0,0,5,11,5,4)
+ soft(head,jacket,0,4,0,11,5,11)
  for(let k of [-1,1]){
-  soft(q,iron,k*4,7,2,5,11,6).rotation.x=-.3
-  const arm=soft(q,jacket,k*8,17,3,4,12,5);arm.rotation.z=k*.59;arm.name="arm"
-  soft(q,iron,k*11,12,4,4,4,5)
-  if(!board){soft(q,red,k*4,1,2,3,2,35);box(q,iron,k*11,8,-4,1,1,24).rotation.x=-.55}
+  const leg=group(q);leg.position.set(board?0:k*4,0,board?k*7:0)
+  leg.rotation.y=board?1.35-k*.23:0
+  soft(leg,iron,0,5,2,5,8,5).rotation.x=.45
+  soft(leg,iron,0,9,2,5,7,5).rotation.x=-.65
+  const arm=group(body);arm.position.set(k*6,12,0);arm.rotation.z=k*(board?.97:.55);arm.name="arm"
+  soft(arm,jacket,0,-6,0,4,12,5)
+  soft(arm,iron,0,-12,0,4,4,5)
+  if(!board){soft(q,red,k*4,1,2,3,2,35);box(arm,iron,0,-15,-9,1,1,24).rotation.x=-.42}
  }
- if(board)soft(q,mint,0,1,0,34,2,10).rotation.y=.3
+ if(board)soft(q,mint,0,1,0,10,2,34)
 }
+
 
 for(let [type,kind,name,,,pts] of D.items){
 let line=pts.map(geo),curve=new T.CurvePath()
@@ -1674,7 +1681,7 @@ const farPine=new T.Color(0x507e87)
 let t=0,paused=false,clock=new T.Clock()
 $('pause').onclick=()=> $('pause').textContent=(paused=!paused)?'▶':'Ⅱ'
 function move(q,points,u){let a=u*(points.length-1),i=Math.floor(a);q.position.lerpVectors(points[i],points[i+1],a-i);return i}
-function frame(){requestAnimationFrame(frame);let dt=Math.min(.1,clock.getDelta());if(!paused)t+=dt;O.update()
+function frame(){requestAnimationFrame(frame);const elapsed=clock.getDelta(),dt=Math.min(.1,elapsed);if(!paused)t+=dt;O.update()
 const distance=C.position.distanceTo(O.target)
 for(const tree of woods)tree.geometry=distance<2600?crown:distantCrown
 C.near=cl(distance*.004,1,45);C.far=32000;C.updateProjectionMatrix()
@@ -1689,7 +1696,7 @@ for(const {q,points,t:u,len,model,icon} of cars){
 }
 for(const {q,range,at} of details)q.visible=q.getWorldPosition(at).distanceToSquared(C.position)<range*range
 
-for(const r of riders)rideStep(r,dt)
+for(const r of riders)rideStep(r,document.hidden?0:elapsed)
 if(snow.visible){snow.position.copy(C.position);if(!paused){for(let i=1;i<f.length;i+=3)if((f[i]-=90*dt)<-900)f[i]+=1800;flakes.attributes.position.needsUpdate=true}}
 skyTex.repeat.x=Math.min(.99,.31*C.aspect);skyTex.offset.x=.5-skyTex.repeat.x/2+(O.getAzimuthalAngle()-Math.PI/2+.139)/6.283185
 groomer.update(t)
@@ -2002,7 +2009,35 @@ weatherToggle.onclick=async()=>{
  }catch{note.textContent='Погода недоступна. Закрой панель и открой снова для повтора.'}
 }
 
+function snowY(x,z){
+ const X=Math.floor(x/50)*50,Z=Math.floor(z/50)*50,u=(x-X)/50,v=(z-Z)/50
+ const b=H(X+50,Z),c=H(X,Z+50)
+ return u+v<=1?H(X,Z)*(1-u-v)+b*u+c*v:H(X+50,Z+50)*(u+v-1)+b*(1-v)+c*(1-u)
+}
+document.addEventListener('visibilitychange',()=>clock.getDelta())
+function carvePath(points){
+ const curve=new T.CatmullRomCurve3(points),length=curve.getLength()
+ if(length<40)return points
+ const count=Math.ceil(length/2),out=[]
+ for(let i=0;i<=count;i++){
+  const u=i/count,s=u*length,p=curve.getPointAt(u),d=curve.getTangentAt(u)
+  const offset=3.3*Math.sin(s*.073+.65*Math.sin(s*.025))*Math.min(1,s/18,(length-s)/18)
+  const x=p.x+d.z*offset,z=p.z-d.x*offset;out.push(new V(x,snowY(x,z)+.32,z))
+ }
+ return out
+}
+function onRoute(r,s){
+ let lo=0,hi=r.points.length-1
+ while(hi-lo>1){const mid=(lo+hi)>>1;if(r.metres[mid]<=s)lo=mid;else hi=mid}
+ return new V().lerpVectors(r.points[lo],r.points[hi],cl((s-r.metres[lo])/(r.metres[hi]-r.metres[lo]||1),0,1))
+}
 function prepare(r,times){
+ const demo=!times&&r.label!=='Я'
+ if(demo){
+  r.points=carvePath(r.points)
+  r.trail.geometry.dispose();r.trail.geometry=new T.BufferGeometry().setFromPoints(r.points)
+ }
+
  const points=r.points
  r.metres=[0]
  for(let j=1;j<points.length;j++){
@@ -2012,6 +2047,17 @@ function prepare(r,times){
  r.realTime=!!times
  r.duration=times?times.at(-1):Math.max(20,r.metres.at(-1)/9)
  r.times=times||r.metres.map(m=>m/r.metres.at(-1)*r.duration)
+ if(demo){
+  r.times=[0]
+  let speed=8
+  for(let i=1;i<points.length;i++){
+   const m=r.metres[i],ds=m-r.metres[i-1],a=onRoute(r,m-16),b=onRoute(r,m+16)
+   const grade=(a.y-b.y)/(1.42*Math.max(1,Math.hypot(a.x-b.x,a.z-b.z)))
+   const next=mix(speed,cl(10+grade*25,8,19),1-Math.exp(-ds/32))
+   r.times.push(r.times[i-1]+2*ds/(speed+next));speed=next
+  }
+  r.duration=r.times.at(-1)
+ }
  r.elapsed=0;r.dir=null
 }
 riders.forEach((r,i)=>{prepare(r);r.elapsed=r.duration*(.25+i*.21);r.label=r.tag.textContent;$('who').add(new Option(r.label,i))})
@@ -2076,27 +2122,36 @@ function rideStep(r,dt){
  while(hi-lo>1){let k=(lo+hi)>>1;if(r.times[k]<=r.elapsed)lo=k;else hi=k}
  const span=r.times[hi]-r.times[lo],u=cl((r.elapsed-r.times[lo])/(span||1),0,1)
  const p=r.q.position,l=r.points[lo],b=r.points[hi]
- p.lerpVectors(l,b,u);p.y=H(p.x,p.z)+3
- const d=new V().subVectors(b,l).normalize()
- if(!d.lengthSq())d.copy(r.dir||new V(0,0,1));if(!r.dir)r.dir=d.clone()
- r.dir.lerp(d,paused?1:1-Math.exp(-dt*5)).normalize()
- r.q.rotation.y=Math.atan2(r.dir.x,r.dir.z)
- r.q.rotation.x=-Math.asin(cl(r.dir.y,-.48,.48))
- r.q.rotation.z=cl((d.x*r.dir.z-d.z*r.dir.x)*-1.6,-.38,.38)
- for(const arm of r.q.children)if(arm.name==="arm")arm.rotation.x=.22*Math.sin(r.elapsed*3+arm.position.x);r.q.visible=shown&&!(active&&cameraStyle===2)
+ const m=mix(r.metres[lo],r.metres[hi],u)
+ p.lerpVectors(l,b,u);p.y=snowY(p.x,p.z)+.18
+ const back=onRoute(r,m-6),front=onRoute(r,m+6)
+ const d=front.clone().sub(back)
+ d.y=snowY(front.x,front.z)-snowY(back.x,back.z)
+ if(d.lengthSq()<.0001)d.copy(r.dir||new V(0,0,1))
+ r.dir=d.normalize()
+ const wide=onRoute(r,m+22).sub(onRoute(r,m-15)).normalize()
+ r.view=wide.lengthSq()?wide:d
+ const next=onRoute(r,m+12).sub(p);next.y=0;next.normalize()
+ const lean=cl((d.x*next.z-d.z*next.x)*2.65,-.48,.48)
+ r.q.rotation.set(-Math.asin(cl(d.y,-.85,.85)),Math.atan2(d.x,d.z),0,'YXZ')
+ const body=r.q.body
+ body.position.y=10-Math.abs(lean)*3+.36*Math.sin(m*.4)
+ body.rotation.set(.16+Math.abs(lean)*.28,r.q.board?1.13:0,lean,'ZXY')
+ for(const arm of body.children)if(arm.name==="arm")arm.rotation.x=-.36+lean*Math.sign(arm.position.x)*.75
+ r.q.visible=shown&&!(active&&cameraStyle===2)
  r.trail.visible=shown;r.trail.geometry.setDrawRange(0,lo+1)
- r.q.scale.setScalar(active&&cameraStyle?.62:cl(C.position.distanceTo(p)/1600,.6,4))
+ r.q.scale.setScalar(active&&cameraStyle?.27:cl(C.position.distanceTo(p)/1600,.6,4))
  if(active){
   const metres=mix(r.metres[lo],r.metres[hi],u)
   const kmh=Math.round(3.6*(r.metres[hi]-r.metres[lo])/(span||1))
   const stamp=secs=>Math.floor(secs/60)+':'+String(Math.floor(secs%60)).padStart(2,'0')
-  $('restart').textContent='↺ '+stamp(r.elapsed)
+  const label='↺ '+stamp(r.elapsed);if($('restart').textContent!==label)$('restart').textContent=label
   const line=(r.realTime?'GPX':'Демо')+' · '+kmh+' км/ч · '+Math.round(H(p.x,p.z)/1.42+600)+' м · '+(metres/1000).toFixed(2)+' км'
   if($('metrics').textContent!==line)$('metrics').textContent=line
   $('seek').value=Math.round(r.elapsed*1000/r.duration);$('who').selectedIndex=riders.indexOf(r)
  }
 }
-style.textContent+='#stage.immersive aside button:is(#plus,#minus){display:none} #stage.immersive aside{top:42%} #stage.immersive canvas{cursor:default}';const spray=new T.Points(new T.BufferGeometry().setAttribute('position',new T.BufferAttribute(new Float32Array(126),3)),new T.PointsMaterial({color:0xffffff,size:1.05,transparent:true,opacity:.76,depthWrite:false}))
+style.textContent+='#stage.immersive aside button:is(#plus,#minus){display:none} #stage.immersive aside{top:42%} #stage.immersive canvas{cursor:default}';const spray=new T.Points(new T.BufferGeometry().setAttribute('position',new T.BufferAttribute(new Float32Array(126),3)),new T.PointsMaterial({color:0xffffff,map:puff,size:1.2,transparent:true,opacity:.64,depthWrite:false}))
 spray.frustumCulled=false;S.add(spray)
 style.textContent+='#ride input{width:58%}#ride #restart{min-width:64px} #ride button{padding:8px 6px} #stage #tools button:focus{outline:none} #stage #tools button:focus-visible{outline:2px solid #fff}'
 function rideView(){
@@ -2111,17 +2166,18 @@ function rideView(){
   const p=follow.q.position,d=follow.dir
   const attr=spray.geometry.attributes.position
   for(let n=0;n<42;n++){
-   const k=(follow.elapsed*1.6+n*.619)%1,spread=Math.sin(n*17)*(2+9*k)
-   attr.setXYZ(n,p.x-d.x*k*19+d.z*spread,p.y-d.y*k*19+Math.sin(k*3.14)*(n%6),p.z-d.z*k*19-d.x*spread)
+   const k=(follow.elapsed*2.35+n*.619)%1,spread=Math.sin(n*17)*(1+4*k)
+   attr.setXYZ(n,p.x-d.x*k*10+d.z*spread,p.y+.4-d.y*k*10+Math.sin(k*3.14)*(n%6)*.36,p.z-d.z*k*10-d.x*spread)
   }
   attr.needsUpdate=true
   if(immersive){
    const eye=cameraStyle===2
    fp.aspect=C.aspect;fp.updateProjectionMatrix()
-   fp.position.copy(p).addScaledVector(d,eye?2:-68)
-   fp.position.y=H(fp.position.x,fp.position.z)+(eye?20:52)
-   const aim=p.clone().addScaledVector(d,eye?70:21)
-   aim.y=H(aim.x,aim.z)+(eye?9:4);fp.lookAt(aim);fp.updateMatrixWorld()
+   const facing=follow.view
+   fp.position.copy(p).addScaledVector(facing,eye?1:-30)
+   fp.position.y=Math.max(snowY(fp.position.x,fp.position.z)+5,fp.position.y+(eye?7.6:19))
+   const aim=p.clone().addScaledVector(facing,eye?44:9)
+   aim.y+=eye?4:2.5;fp.lookAt(aim);fp.updateMatrixWorld()
    snow.position.copy(fp.position)
   }
  }
