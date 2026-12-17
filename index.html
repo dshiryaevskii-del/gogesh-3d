@@ -1180,7 +1180,7 @@ const snowAxis=new T.Vector2(1,0)
 pisteMat.onBeforeCompile=shader=>{
  shader.uniforms.snowAxis={value:snowAxis}
  shader.vertexShader='varying vec3 mvSnow; varying vec2 snowUV; uniform vec2 snowAxis;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n mvSnow=(modelViewMatrix*vec4(position,1.)).xyz; vec2 axis=length(snowAxis)>.5?snowAxis:vec2(.8,.6); snowUV=vec2(dot(position.xz,axis),dot(position.xz,vec2(-axis.y,axis.x)));')
- shader.fragmentShader='varying vec3 mvSnow; varying vec2 snowUV; \n'+shader.fragmentShader.replace('#include <fog_fragment>','#include <fog_fragment>\n float cord=smoothstep(.64,.90,diffuseColor.r)*(1.-smoothstep(42.,155.,length(mvSnow))); float u=snowUV.x+.7*sin(snowUV.y*.09); float rib=pow(.5+.5*cos(u*3.6),3.)*(1.-smoothstep(27.,72.,length(mvSnow))); float ski=abs(mod(snowUV.x+11.*sin(.057*snowUV.y)+38.,76.)-38.); float board=abs(mod(snowUV.x+13.*sin(.074*snowUV.y+1.)+8.,63.)-31.5); float marks=1.-smoothstep(.10,.52,min(abs(ski-1.12),board*.66)); vec3 grooves=vec3(1.)-vec3(.17,.135,.086)*rib-vec3(.28,.225,.14)*marks; gl_FragColor.rgb=mix(gl_FragColor.rgb,min(gl_FragColor.rgb,vec3(1.0))*pow(grooves,vec3(1.08)),cord*.84);')
+ shader.fragmentShader='varying vec3 mvSnow; varying vec2 snowUV; \n'+shader.fragmentShader.replace('#include <fog_fragment>','#include <fog_fragment>\n float cord=smoothstep(.64,.90,diffuseColor.r)*(1.-smoothstep(42.,155.,length(mvSnow))); float u=snowUV.x+.7*sin(snowUV.y*.09); float rib=pow(.5+.5*cos(u*3.6),3.)*(1.-smoothstep(27.,72.,length(mvSnow))); float ski=abs(mod(snowUV.x+11.*sin(.057*snowUV.y)+38.,76.)-38.); float board=abs(mod(snowUV.x+13.*sin(.074*snowUV.y+1.)+8.,63.)-31.5); float marks=1.-smoothstep(.10,.52,min(abs(ski-1.12),board*.66)); vec3 grooves=vec3(1.)-vec3(.115,.089,.056)*rib-vec3(.28,.225,.14)*marks; gl_FragColor.rgb=mix(gl_FragColor.rgb,min(gl_FragColor.rgb,vec3(1.0))*pow(grooves,vec3(1.08)),cord*.84);')
 }
 mesh(terrain,pisteMat)
 
@@ -1347,7 +1347,7 @@ const clearing=D.items.find(a=>a[0]==='P'&&a[5].length>=20&&a[5][0][0]===52.9460
 // Bake soft contact shadows into the terrain texture once.
 const stamp=document.createElement('canvas');stamp.width=stamp.height=64
 const paint=stamp.getContext('2d'),shade=paint.createRadialGradient(32,32,1,32,32,32)
-shade.addColorStop(0,'rgba(28,52,98,.68)');shade.addColorStop(.58,'rgba(40,70,128,.34)');shade.addColorStop(1,'rgba(65,92,155,0)')
+shade.addColorStop(0,'rgba(23,43,86,.79)');shade.addColorStop(.58,'rgba(40,70,128,.34)');shade.addColorStop(1,'rgba(65,92,155,0)')
 paint.fillStyle=shade;paint.fillRect(0,0,64,64)
 for(const [p,size] of trees){
  brush.drawImage(stamp,p.x-size*.45,p.z-size*.48,size*.9,size*1.52)
@@ -1356,29 +1356,40 @@ for(const [p,size] of trees){
 const woods=[]
 const distantCrown=new T.LatheGeometry([[.001,-.48],[1,-.28],[.69,.2],[.001,.5]].map(v=>new T.Vector2(...v)),5)
 const crown=new T.LatheGeometry([[.001,-.48],[.89,-.42],[1,-.28],[.95,-.14],[.52,.32],[.27,.46],[.001,.5]].map(v=>new T.Vector2(...v)),7)
-function forest(y,r,m,height){let a=new T.InstancedMesh(distantCrown,m,trees.length);woods.push(a);let o=new T.Object3D();trees.forEach(([p,s],i)=>{o.position.copy(p);o.position.y+=s*y;o.scale.set(s*r,s*height,s*r);o.updateMatrix();a.setMatrixAt(i,o.matrix)});S.add(a)}
+function forest(y,r,m,height){let a=new T.InstancedMesh(distantCrown,m,trees.length);woods.push(a);let o=new T.Object3D();trees.forEach(([p,s],i)=>{o.position.copy(p);o.position.y+=s*y;const width=i%4===0?.73:i%4===2?1.09:1;o.rotation.y=i*2.39;o.scale.set(s*r*width,s*height,s*r*width);o.updateMatrix();a.setMatrixAt(i,o.matrix)});S.add(a)}
 forest(.22,.37,pine,.46);forest(.34,.365,white,.57);forest(.53,.282,pine,.43);forest(.66,.282,white,.59);forest(.87,.155,white,.48)
 // Fir branches are pooled around the camera, including outside the village.
 const needles=new T.InstancedMesh(new T.SphereGeometry(1,6,4),pine,3200)
 const drifts=new T.InstancedMesh(needles.geometry,white,3200)
 const lastForest=new V(1e6,0,0),twig=new T.Object3D()
 for(const m of [needles,drifts]){m.frustumCulled=false;S.add(m)}
+const understory=[mat(0x586579),pine,white].map(m=>{
+ const inst=new T.InstancedMesh(needles.geometry,m,120);inst.frustumCulled=false;S.add(inst);return inst
+})
 function nearForest(){
  if(lastForest.distanceToSquared(C.position)<6400)return
  lastForest.copy(C.position)
- let count=0
+ let count=0,rock=0,bush=0,capCount=0
  const nearby=trees.filter(([p])=>p.distanceToSquared(C.position)<760*760).sort(([a],[b])=>a.distanceToSquared(C.position)-b.distanceToSquared(C.position)).slice(0,100)
  for(const [p,size] of nearby){
+  const angle=p.z*3.1,x=p.x+size*.51*Math.cos(angle),z=p.z+size*.51*Math.sin(angle)
+  const small=Math.sin(p.x)>0,rad=5+size*.054
+  twig.position.set(x,snowY(x,z),z);twig.rotation.set(.11,angle,.17)
+  twig.scale.set(rad*1.35,rad*(small?1.25:.81),rad);twig.updateMatrix()
+  understory[small?1:0].setMatrixAt(small?bush++:rock++,twig.matrix)
+  twig.position.y+=rad*(small?.74:.46);twig.scale.y*=.63;twig.updateMatrix()
+  understory[2].setMatrixAt(capCount++,twig.matrix)
   for(let tier=0;tier<4;tier++)for(let k=0;k<8;k++){
-   let a=k*.7854+tier*1.8+p.x,d=size*(.28-.047*tier),y=p.y+size*(.15+.207*tier+.022*Math.sin(a*5))
+   let a=k*.7854+tier*1.8+p.x,d=size*(.28-.047*tier)*(.94+.14*Math.sin(a*7+p.z)),y=p.y+size*(.15+.207*tier+.022*Math.sin(a*5))
    twig.position.set(p.x+d*Math.cos(a),y,p.z+d*Math.sin(a))
    twig.rotation.set(0,-a,-.32,'YXZ')
    twig.scale.set(d*.78,d*.22,d*.43)
    twig.updateMatrix();needles.setMatrixAt(count,twig.matrix)
-   twig.position.y+=d*.18;twig.scale.set(d*.76,d*.29,d*.46)
+   twig.position.y+=d*.18;twig.scale.set(d*.79,d*(.32+.09*Math.sin(p.x+a*3)),d*.51)
    twig.updateMatrix();drifts.setMatrixAt(count++,twig.matrix)
   }
  }
+ understory.forEach((v,i)=>{v.count=[rock,bush,capCount][i];v.instanceMatrix.needsUpdate=true})
  for(const m of [needles,drifts]){m.count=count;m.instanceMatrix.needsUpdate=true}
 }
 
@@ -2264,7 +2275,94 @@ function rideStep(r,dt){
 style.textContent+='#stage.immersive aside button:is(#plus,#minus){display:none} #stage.immersive aside{top:42%} #stage.immersive canvas{cursor:default}';const spray=new T.Points(new T.BufferGeometry().setAttribute('position',new T.BufferAttribute(new Float32Array(126),3)),new T.PointsMaterial({color:0xffffff,map:puff,size:1.2,transparent:true,opacity:.64,depthWrite:false}))
 spray.frustumCulled=false;S.add(spray)
 style.textContent+='#ride input{width:58%}#ride #restart{min-width:64px} #ride button{padding:8px 6px} #stage #tools button:focus{outline:none} #stage #tools button:focus-visible{outline:2px solid #fff}'
+{
+// A trail-side spruce and a shy visitor, tied to the demo replay clock.
+const hideout=group(S),visitor=group(hideout),fir=group(hideout)
+const fur=mat(0xfff8e9),muzzle=mat(0x94c9d4),coal=mat(0x172842),scarf=mat(0xf35033)
+const ovalGeo=new T.SphereGeometry(1,10,7)
+function oval(parent,m,x,y,z,w,h,d){
+ const v=mesh(ovalGeo,m,parent);v.position.set(x,y,z);v.scale.set(w,h,d);return v
+}
+for(let j=0;j<4;j++){
+ const width=14-j*2.7
+ const tier=mesh(crown,pine,fir);tier.position.y=8+j*9;tier.scale.set(width,21,width)
+ const cap=mesh(crown,white,fir);cap.position.y=11+j*9;cap.scale.set(width*.98,22,width*.98)
+}
+oval(fir,white,0,1,0,16,5,14)
+oval(visitor,fur,0,8,0,5.7,7,4.4)
+oval(visitor,fur,0,15,0,6.1,5.8,5.2)
+oval(visitor,muzzle,0,15,3.8,5,3.7,2)
+oval(visitor,scarf,0,10.8,0,6,1.4,5.2)
+soft(visitor,scarf,2.4,8.5,4.4,2.1,5,1).rotation.z=.22
+for(const k of [-1,1]){
+ oval(visitor,fur,k*2.8,2,0,2.55,3,3.3)
+ oval(visitor,fur,k*5.7,16,0,1.25,1.6,1.4)
+ oval(visitor,coal,k*1.95,15.7,5.6,.59,.79,.43)
+ oval(visitor,white,k*1.95-.14,16,6,.16,.18,.1)
+ oval(visitor,fur,k*2,20,0,1.4,1.8,1.6).rotation.z=-.42*k
+}
+oval(visitor,coal,0,14.4,5.8,.89,.54,.42)
+oval(visitor,coal,0,13.2,5.42,1.13,.49,.28)
+oval(visitor,fur,0,20,0,1.4,2.4,1.6)
+oval(visitor,fur,5,8,0,2.3,4,2.4)
+const wave=group(visitor);wave.position.set(-4,10,0)
+oval(wave,fur,0,4,0,2.1,6,2.2);oval(wave,muzzle,0,9,0,2.4,2.9,1.9)
+oval(wave,muzzle,2,8.5,0,1,1.6,1)
+hideout.visible=false
+const pillows=new T.InstancedMesh(needles.geometry,white,24)
+fir.add(pillows)
+for(let i=0;i<24;i++){
+ const tier=Math.floor(i/8),theta=i*.7854+tier*1.3,rad=12-tier*2.7
+ twig.position.set(rad*Math.cos(theta),6+tier*9+Math.sin(i*3),rad*Math.sin(theta))
+ twig.rotation.set(0,-theta,-.42,'YXZ');twig.scale.set(4.5,2.4+Math.cos(i),3.7)
+ twig.updateMatrix();pillows.setMatrixAt(i,twig.matrix)
+}
+const dust=new T.Points(new T.BufferGeometry().setAttribute('position',new T.BufferAttribute(new Float32Array(144),3)),new T.PointsMaterial({map:puff,size:1.55,transparent:true,opacity:.8,depthWrite:false}))
+dust.frustumCulled=false;fir.add(dust)
+const shaftMat=new T.MeshBasicMaterial({map:puff,color:0xffcb82,transparent:true,opacity:.13,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide})
+const beams=group(fir)
+for(let i=0;i<3;i++){
+ const ray=mesh(new T.PlaneGeometry(6+i*3,84),shaftMat,beams)
+ ray.position.set(-12-i*10,26,-6);ray.rotation.z=-.66
+}
+const meeting=onRouteDistance(riders[1],riders[1].duration*.46)
+stage.visitYeti=()=>{
+ const r=riders[1]
+ hideout.visible=follow===r&&shown
+ if(!hideout.visible)return
+ const seconds=r.elapsed-r.duration*.46
+ if(seconds< -35||seconds>20){hideout.visible=false;return}
+ const m=meeting
+ const root=onRoute(r,m+67),start=onRoute(r,m),dir=root.clone().sub(start)
+ dir.y=0;dir.normalize()
+ const x=root.x-dir.z*32,z=root.z+dir.x*32
+ hideout.position.set(x,snowY(x,z),z)
+ hideout.rotation.y=Math.atan2(-dir.x,-dir.z)
+ const reveal=T.MathUtils.smoothstep(seconds,-5,-.4)*(1-T.MathUtils.smoothstep(seconds,4,6))
+ visitor.position.set(-16*reveal,0,-6*(1-reveal))
+ const loc=visitor.localToWorld(new V())
+ visitor.position.y=snowY(loc.x,loc.z)-hideout.position.y
+ visitor.rotation.z=.19*reveal
+ wave.rotation.z=.63+.45*Math.sin(seconds*4.5)
+ visitor.visible=reveal>0
+ beams.visible=document.querySelectorAll('nav button')[1].classList.contains('on')
+ dust.visible=reveal>0
+ const flakes=dust.geometry.attributes.position
+ for(let i=0;i<48;i++){
+  const age=((seconds+10)*.51+i*.618)%1
+  flakes.setXYZ(i,-9-5*age+2*Math.cos(i*13),22-22*age*age+2*Math.sin(i),7+Math.sin(i*7)*4)
+ }
+ flakes.needsUpdate=true
+ dust.material.opacity=.85*reveal
+}
+function onRouteDistance(r,time){
+ let i=1
+ while(i<r.times.length-1&&r.times[i]<time)i++
+ return mix(r.metres[i-1],r.metres[i],(time-r.times[i-1])/(r.times[i]-r.times[i-1]||1))
+}
+}
 function rideView(){
+ stage.visitYeti()
  const active=riders.includes(follow)
  hud.hidden=!active
  const immersive=active&&cameraStyle>0
