@@ -1175,7 +1175,14 @@ for(let j=0;j<24000;j++){
 }
 const slopes=new T.CanvasTexture(atlas)
 slopes.anisotropy=Math.min(4,R.capabilities.getMaxAnisotropy())
-mesh(terrain,new T.MeshLambertMaterial({map:slopes,side:T.DoubleSide}))
+const pisteMat=new T.MeshLambertMaterial({map:slopes,side:T.DoubleSide})
+const snowAxis=new T.Vector2(1,0)
+pisteMat.onBeforeCompile=shader=>{
+ shader.uniforms.snowAxis={value:snowAxis}
+ shader.vertexShader='varying vec3 mvSnow; varying vec2 snowUV; uniform vec2 snowAxis;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n mvSnow=(modelViewMatrix*vec4(position,1.)).xyz; vec2 axis=length(snowAxis)>.5?snowAxis:vec2(.8,.6); snowUV=vec2(dot(position.xz,axis),dot(position.xz,vec2(-axis.y,axis.x)));')
+ shader.fragmentShader='varying vec3 mvSnow; varying vec2 snowUV; \n'+shader.fragmentShader.replace('#include <fog_fragment>','#include <fog_fragment>\n float cord=smoothstep(.64,.90,diffuseColor.r)*(1.-smoothstep(42.,155.,length(mvSnow))); float u=snowUV.x+.7*sin(snowUV.y*.09); float rib=pow(.5+.5*cos(u*3.6),3.)*(1.-smoothstep(27.,72.,length(mvSnow))); float ski=abs(mod(snowUV.x+11.*sin(.057*snowUV.y)+38.,76.)-38.); float board=abs(mod(snowUV.x+13.*sin(.074*snowUV.y+1.)+8.,63.)-31.5); float marks=1.-smoothstep(.10,.52,min(abs(ski-1.12),board*.66)); vec3 grooves=vec3(1.)-vec3(.17,.135,.086)*rib-vec3(.28,.225,.14)*marks; gl_FragColor.rgb=mix(gl_FragColor.rgb,min(gl_FragColor.rgb,vec3(1.0))*pow(grooves,vec3(1.08)),cord*.84);')
+}
+mesh(terrain,pisteMat)
 
 let seed=72;function rand(){seed=seed*16807%2147483647;return seed/2147483647}
 const lamps=[],chimneys=[];const clear=new Set(),key=(x,z)=>Math.round(x/40)*1000+Math.round(z/40),paths=[],lifts=[],cars=[],cube=new T.BoxGeometry()
@@ -1261,8 +1268,19 @@ function rider(q,color,board){
  q.body=body;q.board=board;q.legs=[];body.position.y=10
  soft(body,jacket,0,6,0,12,15,10).rotation.x=.22
  const head=group(body);head.position.set(0,17,3);head.rotation.y=board?-.96:0
- soft(head,iron,0,0,0,12,12,12);soft(head,gold,0,0,5,11,5,4)
- soft(head,jacket,0,4,0,11,5,11)
+ const trim=mat(board?0x61ebce:0xffcb65),pack=mat(0x203049)
+ soft(head,iron,0,0,0,12,12,12)
+ soft(head,pack,0,.4,5,12.6,6.1,4)
+ soft(head,board?gold:mint,0,.4,6,11.8,4.7,3)
+ soft(head,white,-2,1.45,7.5,5,.65,.3)
+ soft(head,jacket,0,4,0,12.6,5.5,12.6)
+ soft(head,trim,0,6.7,0,2,.48,10)
+ const bag=group(body);bag.rotation.x=.22
+ soft(bag,pack,0,6,-6.5,10,12,5)
+ soft(bag,trim,0,8,-9,8,4,1.5)
+ soft(bag,jacket,0,3,-9,8,5,2)
+ box(bag,white,0,4,-10.1,4,.65,.35)
+ for(const side of [-1,1])soft(bag,pack,side*4,11,0,1.7,5.6,11)
  for(let k of [-1,1]){
   const leg=group(q);q.legs.push(leg);leg.position.set(board?0:k*4,0,board?k*7:0)
   leg.rotation.y=board?1.35-k*.23:0
@@ -1270,7 +1288,7 @@ function rider(q,color,board){
   soft(leg,iron,0,9,2,5,7,5).rotation.x=-.65
   const arm=group(body);arm.position.set(k*6,12,0);arm.rotation.z=k*(board?.97:.55);arm.name="arm"
   soft(arm,jacket,0,-6,0,4,12,5)
-  soft(arm,iron,0,-12,0,4,4,5)
+  soft(arm,trim,0,-8,0,4.3,1.8,5.25);soft(arm,iron,0,-12,0,4,4,5)
   if(!board){soft(q,red,k*4,1,2,3,2,35);box(arm,iron,0,-15,-9,1,1,24).rotation.x=-.42}
  }
  if(board)soft(q,mint,0,1,0,10,2,34)
@@ -1478,6 +1496,8 @@ function walk(){
 
 let riders=[],shown=true
 paths.sort((a,b)=>b.len-a.len)
+const mainRun=paths[0].points,fallLine=mainRun.at(-1).clone().sub(mainRun[0])
+snowAxis.set(fallLine.z,-fallLine.x).normalize()
 ;['Маша','Макс','Лёша'].forEach((name,i)=>{let {points}=paths[i];if(points[0].y<points.at(-1).y)points.reverse()
 let color=['#dd225f','#2362dc','#248339'][i],q=new T.Group(),tag=document.createElement('b');S.add(q);tag.textContent=name;tag.style.background=color;$('tags').append(tag)
 rider(q,color,i===1)
