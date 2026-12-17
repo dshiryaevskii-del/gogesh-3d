@@ -1905,6 +1905,7 @@ surfaceEl.addEventListener('pointerup',e=>{
  const hit=press;press=null
  if(!hit||hit.id!==e.pointerId||e.timeStamp-hit.time>480||Math.hypot(hit.x-e.clientX,hit.y-e.clientY)>7)return
  const rect=surfaceEl.getBoundingClientRect()
+ if(stage.catchYeti(e.clientX-rect.left,e.clientY-rect.top,rect))return
  tapLift(e.clientX-rect.left,e.clientY-rect.top)
 })
 for(const r of riders){
@@ -1979,7 +1980,7 @@ function cleanScreen(on){
 }
 cleanScreen(false)
 cleanButton.onclick=()=>{closeTools();cleanScreen(!stage.classList.contains('clean'))}
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&stage.classList.contains('clean'))cleanScreen(false)})
+document.addEventListener('keydown',e=>{if(!keepsake.open&&e.key==='Escape'&&stage.classList.contains('clean'))cleanScreen(false)})
 function setCamera(k){
  stage.classList.toggle('immersive',k>0)
  if(!k)cleanScreen(false)
@@ -2044,8 +2045,103 @@ for(const [kind,name,lat,lon] of locations){
  dot.position.copy(p);dot.position.y+=18
  box(placePins,iron,p.x,p.y+8,p.z,1.8,18,1.8)
 }
+const albumKey='gogesh.yeti.001'
+let firstDate='',saved=false
+try{firstDate=localStorage.getItem(albumKey)||'';saved=!!firstDate}catch{}
+function drawSouvenir(date){
+ const card=document.createElement('canvas');card.width=1080;card.height=1350
+ const c=card.getContext('2d')
+ c.scale(2,2)
+ const sky=c.createLinearGradient(0,0,0,520)
+ ;['#1b2756','#635aa0','#ed99a0','#ffd3a0','#fff3dc'].forEach((v,i)=>sky.addColorStop(i/4,v))
+ c.fillStyle=sky;c.fillRect(0,0,540,675)
+ function oval(x,y,a,b,color,rot=0){c.beginPath();c.ellipse(x,y,a,b,rot,0,Math.PI*2);c.fillStyle=color;c.fill()}
+ function label(s,x,y,size,color,weight=700){c.font=weight+' '+size+'px system-ui';c.fillStyle=color;c.fillText(s,x,y)}
+ const cream='#fff8e9',ink='#192e4e',ice='#dceafb',red='#f44532'
+ for(let i=1;i<110;i++)oval((i*73.9)%540,(i*i*3.13)%312,1+i%3*.4,1+i%3*.4,'#ffffff95')
+ c.shadowColor='#ffe28e';c.shadowBlur=80;oval(103,264,44,44,cream);c.shadowBlur=0
+ for(let j=0;j<3;j++){
+  c.beginPath();c.moveTo(0,600)
+  for(let x=0;x<=540;x+=3)c.lineTo(x,292+j*48+32*Math.sin(x*.019+j*2)+11*Math.cos(x*.054)+5*Math.sin(x*.12+j))
+  c.lineTo(540,600);c.fillStyle=['#b783a3','#705f94','#394970'][j];c.fill()
+ }
+ function pine(x,y,h){
+  for(let i=0;i<4;i++){
+   const w=h*(.24-.036*i),v=y-h*i*.185
+   for(const [dy,col] of [[0,'#1b4052'],[-h*.05,ice]]){
+    c.beginPath();c.moveTo(x-w,v+dy);c.lineTo(x,v-h*.43);c.lineTo(x+w,v+dy);c.quadraticCurveTo(x,v+h*.085+dy,x-w,v+dy);c.fillStyle=col;c.fill()
+   }
+  }
+ }
+ for(let i=0;i<25;i++)pine(i*23,477+12*Math.sin(i),77+55*Math.cos(i*13))
+ pine(15,501,222);pine(523,489,285);pine(475,484,161)
+ oval(254,635,600,194,ice);oval(354,667,640,206,cream)
+ oval(285,512,167,22,'#bbcee5')
+ c.save();c.translate(292,411);c.rotate(-.11)
+ oval(0,8,90,100,'#d1e4f2');oval(0,0,82,91,cream)
+ for(const k of [-1,1]){
+  oval(k*50,83,41,31,ice);oval(k*50,75,38,28,cream)
+  oval(k*94,-2,31,65,cream,-k*.56)
+ }
+ oval(-124,-50,33,51,ice,-.5);oval(-140,-75,29,33,'#88c3d5');oval(-114,-81,11,17,'#88c3d5',.44)
+ oval(0,-46,96,23,'#b82e36');oval(0,-53,97,23,red);oval(68,-9,16,60,red,-.34)
+ for(let k=-1;k<=1;k++)oval(k*31,-186,20,30,cream,k*.5)
+ oval(0,-127,105,87,cream);oval(0,-121,83,64,'#94cddd')
+ for(const k of [-1,1]){
+  oval(k*34,-125,10,14,ink);oval(k*34-3,-130,3.8,4,cream)
+  oval(k*56,-105,12,6,'#f3abb0')
+ }
+ oval(0,-111,13,8,ink)
+ c.beginPath();c.arc(0,-105,19,.52,2.62);c.lineWidth=5;c.strokeStyle=ink;c.lineCap='round';c.stroke();c.restore()
+ label('ГОУГЕШ   /   КОЛЛЕКЦИЯ',30,46,15,'#96eddb');label('№ 001',450,46,15,cream)
+ label('Привет из Геша!',29,115,53,cream,850)
+ label('Встреча с Йети',30,583,34,ink,850)
+ label('ШЕРЕГЕШ   •   '+date,32,625,17,'#395e77')
+ c.save();c.translate(460,589);c.rotate(.19);c.strokeStyle='#e65d42';c.lineWidth=2;c.setLineDash([4,3]);c.beginPath();c.arc(0,0,49,0,Math.PI*2);c.stroke()
+ for(const k of [-1,0,1])oval(k*16,-15+Math.abs(k)*5,6,9,'#e65d42',k*.4)
+ oval(0,10,18,13,'#e65d42');c.restore()
+ return card
+}
+const keepsake=document.createElement('dialog')
+keepsake.id='keepsake';keepsake.setAttribute('aria-label','Встреча с Йети')
+document.body.append(keepsake)
+style.textContent+='#keepsake{border:0;border-radius:24px;padding:12px;background:#10233a;color:white;width:min(92vw,400px);max-height:94dvh;text-align:center}#keepsake::backdrop{background:#07162bc9}#keepsake img{display:block;width:100%;max-height:63dvh;object-fit:contain;border-radius:14px}#keepsake p{font:13px system-ui;margin:10px 0}#keepsake div{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}#keepsake :is(button,a){background:#29425e;color:white;font:600 14px system-ui;text-decoration:none;padding:12px;border-radius:22px;border:none}#keepsake a{background:#88e8ce;color:#10233a}'
+let resumeRide=false
+keepsake.onclose=()=>{if(resumeRide&&paused)$('pause').click();resumeRide=false}
+function showSouvenir(){
+ if(keepsake.open)return
+ if(!firstDate){
+  firstDate=new Intl.DateTimeFormat('ru-RU',{timeZone:'Asia/Novokuznetsk'}).format(new Date())
+  try{localStorage.setItem(albumKey,firstDate);saved=true}catch{}
+ }
+ resumeRide=!paused
+ if(resumeRide)$('pause').click()
+ const art=drawSouvenir(firstDate),name='GoGesh-Yeti-001.png'
+ keepsake.innerHTML='<img alt="Йети в красном шарфе на закате в Шерегеше"><p></p><div><a>Скачать PNG</a><button hidden>Поделиться</button><button>Закрыть</button></div>'
+ const [img,note,actions]=keepsake.children,[download,send,exit]=actions.children
+ img.src=download.href=art.toDataURL();download.download=name
+ note.textContent=saved?'Открытка сохранена в этом браузере · Места':'Скачай открытку, чтобы сохранить её'
+ exit.onclick=()=>keepsake.close()
+ keepsake.showModal()
+ art.toBlob(blob=>{
+  if(!blob||!navigator.share||!navigator.canShare)return
+  const files=[new File([blob],name,{type:'image/png'})]
+  if(!navigator.canShare({files}))return
+  send.hidden=false
+  send.onclick=async()=>{try{await navigator.share({files})}catch(err){if(err.name!=='AbortError')note.textContent='Скачай PNG и отправь его как фото'}}
+ })
+}
+
 poiToggle.onclick=()=>{
  if(!showTool(poiToggle,'Еда и снаряжение'))return
+ const souvenir=document.createElement('button')
+ souvenir.textContent=firstDate?'✦ Моя открытка с Йети':'✦ Найти Йети'
+ souvenir.onclick=()=>{
+  if(firstDate)return showSouvenir()
+  selectRider(riders[1]);riders[1].elapsed=riders[1].duration*.46
+  if(!paused)$('pause').click()
+ }
+ panel.append(souvenir)
  placePins.visible=true
  const select=document.createElement('select'),note=document.createElement('p'),link=document.createElement('a')
  locations.forEach((v,i)=>select.add(new Option(v[1],i)))
@@ -2341,6 +2437,22 @@ for(let i=0;i<3;i++){
  ray.position.set(-12-i*10,26,-6);ray.rotation.z=-.66
 }
 const meeting=onRouteDistance(riders[1],riders[1].duration*.46)
+stage.catchYeti=(x,y,rect)=>{
+ if(!hideout.visible||!visitor.visible||follow!==riders[1]||!shown)return false
+ const ray=new T.Raycaster()
+ ray.setFromCamera(new T.Vector2(x*2/rect.width-1,1-y*2/rect.height),cameraStyle?fp:C)
+ const first=ray.intersectObjects([visitor,fir],true).find(h=>h.object.isMesh&&h.object.material!==shaftMat)
+ if(!first){
+  const camera=cameraStyle?fp:C
+  for(const height of [9,15]){
+   const pt=visitor.localToWorld(new V(0,height,0)).project(camera)
+   if(Math.abs(pt.z)<1&&Math.hypot((1+pt.x)*rect.width/2-x,(1-pt.y)*rect.height/2-y)<23){showSouvenir();return true}
+  }
+  return false
+ }
+ for(let a=first.object;a;a=a.parent)if(a===visitor){showSouvenir();return true}
+ return false
+}
 stage.visitYeti=()=>{
  const r=riders[1]
  hideout.visible=follow===r&&shown
