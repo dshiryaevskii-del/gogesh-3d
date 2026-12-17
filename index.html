@@ -1876,7 +1876,7 @@ const toolbar=addUI('tools','<button>Трассы</button><button>Места</bu
 toolbar.prepend(openList);openList.textContent='Канатки'
 const panel=addUI('panel','')
 panel.hidden=true
-const hud=addUI('ride','<div><select id="who" aria-label="Участник"></select><button id="outside">Обзор</button><button id="behind">Сзади</button><button id="eyes">От 1-го лица</button></div><output id="metrics"></output><div><button id="restart" title="С начала">↺</button><input id="seek" aria-label="Позиция в записи" type="range" min="0" max="1000" value="0"><button id="rate">1×</button></div>')
+const hud=addUI('ride','<div><select id="who" aria-label="Участник"></select><button id="outside">Обзор</button><button id="behind">Сзади</button><button id="eyes">От 1-го лица</button></div><output id="metrics"></output><div><button id="restart" title="С начала">↺</button><input id="seek" aria-label="Позиция в записи" type="range" min="0" max="1000" value="0"><button id="rate">2×</button></div>')
 hud.hidden=true
 style.textContent+=`
 #tools,#panel,#ride{position:absolute;z-index:5;left:50%;transform:translateX(-50%);border-radius:20px;background:#10233af2;color:white;box-shadow:0 6px 24px #172f5340;border:1px solid #ffffff36;width:min(380px,96%);padding:6px}
@@ -1898,7 +1898,7 @@ style.textContent+=`
 @container(max-height:500px){#tools{top:12px;max-width:50%;overflow-x:auto}#ride,#panel{left:10px;transform:none;width:min(365px,72%);bottom:75px}#panel{max-height:calc(100% - 155px)}}
 `
 const [liftToggle,tracksToggle,poiToggle,weatherToggle,loadToggle]=toolbar.children
-let cameraStyle=0,rate=1,selectedPath=null,localRider=null,activeTool=null
+let cameraStyle=0,demoRate=2,selectedPath=null,localRider=null,activeTool=null
 const fp=new T.PerspectiveCamera(73,1,.6,30000)
 const levels={novice:['#20a572','Начальная'],easy:['#1767e5','Лёгкая'],intermediate:['#e73044','Средняя'],advanced:['#20212c','Сложная'],freeride:['#a246db','Фрирайд']}
 const trailLayer=group(S)
@@ -2071,7 +2071,14 @@ function selectRider(r){
 }
 for(const r of riders)r.tag.onclick=()=>selectRider(r)
 $('who').onchange=()=>selectRider(riders[$('who').selectedIndex])
-$('rate').onclick=()=>{rate=rate===1?2:rate===2?4:rate===4?8:1;$('rate').textContent=rate+'×'}
+function playbackRate(r){return r.label==='Я'?r.gpxRate:demoRate}
+$('rate').onclick=()=>{
+ if(!riders.includes(follow))return
+ const current=playbackRate(follow),next=current===8?1:current*2
+ if(follow.label==='Я')follow.gpxRate=next
+ else demoRate=next
+ $('rate').textContent=next+'×'
+}
 $('restart').onclick=()=>{follow.elapsed=0;if(paused)$('pause').click()}
 $('seek').oninput=e=>{if(riders.includes(follow)){follow.elapsed=follow.duration*(e.target.value/1000);if(!paused)$('pause').click()}}
 function loadRoute(points,times,title){
@@ -2083,7 +2090,7 @@ function loadRoute(points,times,title){
   localRider={q,tag,trail};riders.push(localRider);$('who').add(new Option(title,3))
   tag.onclick=()=>selectRider(localRider)
  }
- const r=localRider;r.points=points;r.label=title;r.tag.textContent=title;$('who').options[3].textContent=title
+ const r=localRider;r.gpxRate=1;r.points=points;r.label=title;r.tag.textContent=title;$('who').options[3].textContent=title
  r.trail.geometry.dispose();r.trail.geometry=new T.BufferGeometry().setFromPoints(points);r.q.position.copy(points[0])
  prepare(r,times);selectRider(r);if(paused)$('pause').click()
 }
@@ -2114,7 +2121,9 @@ loadToggle.onclick=()=>{
 }
 function rideStep(r,dt){
  const active=follow===r
- if(!paused)r.elapsed+=dt*(active?rate:1)
+ const speed=active?playbackRate(r):1
+ if(active&&$('rate').textContent!==speed+'×')$('rate').textContent=speed+'×'
+ if(!paused)r.elapsed+=dt*speed
  if(r.elapsed>=r.duration&&!paused){
   if(active){r.elapsed=r.duration;$('pause').click()}else r.elapsed%=r.duration
  }
