@@ -1712,7 +1712,17 @@ const farPine=new T.Color(0x507e87)
 let t=0,paused=false,clock=new T.Clock()
 $('pause').onclick=()=> $('pause').textContent=(paused=!paused)?'▶':'Ⅱ'
 function move(q,points,u){let a=u*(points.length-1),i=Math.floor(a);q.position.lerpVectors(points[i],points[i+1],a-i);return i}
-function frame(){requestAnimationFrame(frame);const elapsed=clock.getDelta(),dt=Math.min(.1,elapsed);if(!paused)t+=dt;O.update()
+let trackedOverview=null
+function frame(){requestAnimationFrame(frame);
+const tracking=riders.includes(follow)
+O.minDistance=tracking?35:95
+if(tracking&&trackedOverview!==follow){
+ const orbit=C.position.clone().sub(O.target).normalize()
+ orbit.y=Math.max(orbit.y,.48)
+ C.position.copy(O.target).addScaledVector(orbit.normalize(),58)
+}
+trackedOverview=tracking?follow:null
+const elapsed=clock.getDelta(),dt=Math.min(.1,elapsed);if(!paused)t+=dt;O.update()
 const distance=C.position.distanceTo(O.target)
 for(const tree of woods)tree.geometry=distance<2600?crown:distantCrown
 C.near=cl(distance*.004,1,45);C.far=32000;C.updateProjectionMatrix()
@@ -1741,10 +1751,15 @@ for(let {q,p,i} of smoke){
  q.position.copy(p).add(new V(-f*f*38,f*79,Math.sin(f*9+t*.72)*f*9+f*10))
  q.scale.set(10+f*37,16+f*44,1);q.material.opacity=.29*Math.pow(1-f,1.35)
 }
-if(follow&&!touching){
- const offset=riders.includes(follow)||follow===groomer?12:-14
+if(follow&&(!touching||tracking)){
+ const offset=tracking?5.4:follow===groomer?12:-14
  const delta=follow.q.position.clone().sub(O.target);delta.y+=offset
- if(delta.lengthSq()<2500000)delta.multiplyScalar(1-Math.exp(-dt*7));C.position.add(delta);O.target.add(delta)
+ if(!tracking&&delta.lengthSq()<2500000)delta.multiplyScalar(1-Math.exp(-dt*7))
+ C.position.add(delta);O.target.add(delta)
+ if(tracking&&!cameraStyle){
+  const floor=snowY(C.position.x,C.position.z)+4
+  if(C.position.y<floor){C.position.y=floor;C.lookAt(O.target)}
+ }
 }
 positionMarkers();const liveCamera=rideView();R.render(S,liveCamera);if(!R.getContext().isContextLost()&&!document.body.classList.contains('live'))document.body.classList.add('live')}
 const style=document.createElement('style')
@@ -2256,7 +2271,7 @@ function rideStep(r,dt){
  stance(r.q,lean,m)
  r.q.visible=shown&&!(active&&cameraStyle===2)
  r.trail.visible=shown;r.trail.geometry.setDrawRange(0,lo+1)
- r.q.scale.setScalar(active&&cameraStyle?.27:cl(C.position.distanceTo(p)/1600,.6,4))
+ r.q.scale.setScalar(active?(cameraStyle?.27:cl(C.position.distanceTo(O.target)/1600,.27,4)):cl(C.position.distanceTo(p)/1600,.6,4))
  if(active){
   const metres=mix(r.metres[lo],r.metres[hi],u)
   const kmh=Math.round(3.6*(r.metres[hi]-r.metres[lo])/(span||1))
